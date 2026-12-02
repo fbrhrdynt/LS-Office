@@ -4,6 +4,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createPool, migrate, getSetting, setSetting } from './lib/db.mjs';
 import { config } from './lib/config.mjs';
 import { createTask, decide, retry, officeState } from './lib/engine.mjs';
+import { uploadText } from './lib/library.mjs';
 import PERSONNEL from '../shared/personnel.json' with { type: 'json' };
 
 if (!config.telegramToken) {
@@ -52,6 +53,28 @@ async function main() {
     const text = n.kind === 'chat' ? who + ':\n' + n.body : icon + ' ' + n.title + (n.employee_id ? '\n— ' + who : '') + (n.body ? '\n\n' + n.body : '');
     const kb = buttons(n);
     const markup = kb ? { reply_markup: { inline_keyboard: kb } } : {};
+    if (n.action?.uploadKit && n.task_id) {
+      // Manual upload from the phone: the final video, then one message per platform with the exact caption to paste.
+      const t = await pool.query("SELECT title,artifact_path,artifact_name,meta->'approvedVideo' AS approved FROM tasks WHERE id=$1", [n.task_id]);
+      const v = t.rows[0];
+      const file = v?.approved?.path || v?.artifact_path;
+      const size = file ? (await stat(file).catch(() => ({ size: 0 }))).size : 0;
+      let first = null;
+      if (file && size > 0 && size < 48 * 1048576) {
+        const form = new FormData();
+        form.append('chat_id', String(chat.id));
+        form.append('caption', ('📦 Siap upload manual: ' + v.title + '\nSimpan video ini, lalu salin caption di pesan berikutnya.').slice(0, 1000));
+        form.append('supports_streaming', 'true');
+        form.append('video', new Blob([await readFile(file)], { type: 'video/mp4' }), v.approved?.name || v.artifact_name || 'video.mp4');
+        first = await tg('sendVideo', form, 180000);
+      } else first = await send(chat.id, text + '\n\n(Video terlalu besar untuk Telegram, download dari Studio → Siap upload.)');
+      const jobs = await pool.query("SELECT platform,title,caption,hashtags FROM publication_jobs WHERE task_id=$1 AND status='awaiting_connection' ORDER BY platform", [n.task_id]);
+      for (const j of jobs.rows) {
+        await send(chat.id, '📋 ' + j.platform.toUpperCase() + (j.title && j.platform === 'youtube' ? ' · judul: ' + j.title : '') + ' — salin teks di bawah:');
+        await send(chat.id, uploadText(j));
+      }
+      return first;
+    }
     if (n.kind === 'approval' && n.action?.gate === 'video_review' && n.task_id) {
       const t = await pool.query('SELECT artifact_path,artifact_name FROM tasks WHERE id=$1', [n.task_id]);
       const file = t.rows[0]?.artifact_path;

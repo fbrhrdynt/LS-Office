@@ -20,7 +20,7 @@ Buka https://office.febro.id → **⌘ Command Center** → login. Atau lewat **
 | **Keputusan** | semua yang menunggu kamu: pilih ide, setujui naskah, review video, setujui caption & jadwal, setujui rencana web, review preview |
 | **Pekerjaan** | `+ Perintah baru` (Video pendek / Website baru / Update website / Tugas teks), daftar task + progres + biaya |
 | **Chat** | tampilan seperti WhatsApp: **👥 Grup Kantor** (semua karyawan ngobrol, diskusi & debat; kamu bisa ikut/menyuruh) + chat pribadi dengan Alex atau karyawan mana pun; minta pekerjaan → jawab "ya" → jadi task |
-| **Studio** | profil akun (topik, penonton, gaya, larangan), seri cerita (progres per part, jeda/lanjut, produksi part berikutnya), akun sosial, jadwal posting, proyek web |
+| **Studio** | 📦 siap upload (video final + caption per platform, download lagi kapan saja), profil akun (topik, penonton, gaya, larangan), seri cerita (progres per part, jeda/lanjut, produksi part berikutnya), akun sosial, jadwal posting, proyek web |
 | **Pengaturan** | hubungkan Telegram, biaya AI harian (estimasi) |
 
 Kantor 3D berbentuk **kampus 3×3 ruangan** (`src/layout.ts`): Creative Studio · Ruang Direksi · Web Dev (belakang),
@@ -66,6 +66,8 @@ Nadia riset + 3-5 ide (tidak mengulang ide akun yang sama) ──▶ [KAMU pilih
         └─ tulis revisi → Alex memilih tahap yang diulang (atau kamu pilih) → tim mengulang dari situ
   ▶ Olivier caption + hashtag + jadwal (+ CTA affiliate hanya jika kamu isi produk affiliate)
   ──▶ [KAMU setujui / ubah caption & waktu]  ▶ Publisher memposting tepat waktu
+      (akun belum terhubung → 📦 upload manual: video final tersimpan di media/approved/, caption final per platform
+       di task & Studio → Siap upload + dikirim ke Telegram; download, salin, upload, lalu tandai "Sudah saya upload")
 ```
 
 ### Cerita bersambung (Part 1, 2, 3 …)
@@ -158,6 +160,7 @@ Aturan kerja: kembangkan di branch/worktree terpisah dan database dev (salinan d
 
 | Tanggal | Perubahan |
 |---|---|
+| 2026-12-02 | **Upload manual** selama akun sosial belum terhubung: saat posting disetujui, video final disimpan permanen (`media/approved/<tanggal>-<judul>.mp4`) dan bisa di-download lagi kapan saja; caption final per platform (caption + hashtag) tampil dengan tombol salin di task dan **Studio → 📦 Siap upload**; tombol **Sudah saya upload** (+ link opsional, bisa dibatalkan) menandai posting selesai; Telegram mengirim video + caption per platform siap salin. Perbaikan: tombol Download MP4 kini juga muncul untuk part cerita (sebelumnya hanya video pendek). Video yang sudah disetujui sebelumnya ikut disimpan. Migrasi `007_manual_upload`. |
 | 2026-11-28 | **Cek naskah sebelum produksi**: tahap baru Daren memeriksa naskah Felix dengan daftar cek (hook, fokus, klaim, pengulangan, gaya, penutup, ucapan, konsistensi); temuan wajib → Felix revisi otomatis 1×; lalu gate **Setujui naskah** (web & Telegram) sebelum gambar/suara/render. Bisa dimatikan per task ("Aku cek naskahnya dulu"), tapi naskah yang tidak lolos tetap menunggu. **Profil akun** (Studio): topik, penonton, gaya, larangan per akun ikut ke semua tahap kreatif + daftar ide lama agar tidak berulang. Migrasi `006_profiles_script_check`. Perbaikan: naskah yang panjangnya meleset kini diberi koreksi konkret ("tambah ±N kata") dan 2 putaran perbaikan otomatis (sebelumnya 1, sehingga task bisa gagal setelah revisi). |
 | 2026-11-27 | Chat bergaya WhatsApp/Telegram: daftar chat (Grup Kantor di atas, pesan terakhir, jam, tanda belum dibaca), percakapan dengan header status (online / di mess / sedang tidur / sedang sholat / *sedang mengetik…*), gelembung berekor, nama pengirim berwarna di grup, pemisah tanggal, centang ✓/✓✓ (biru = sudah dibalas), Enter untuk kirim. Perbaikan: balasan grup sempat gagal karena batas token model; sekarang token lebih longgar + dicoba ulang sekali, kalau tetap gagal Alex memberi tahu di grup. |
 | 2026-11-27 | Kantor seperti kehidupan nyata: **Grup Kantor** (karyawan saling komentar hasil kerja, kasih ide, menyanggah, berdebat, ngobrol santai; Director bisa baca & menyuruh lewat web dan Telegram `/grup`), karyawan berkumpul + balon kata di 3D saat ngobrol; **Mess karyawan** dengan 9 kamar tidur + ruang santai; jadwal 24 jam (bangun, Subuh, sarapan, kerja, pulang, makan malam, Isya, tidur), akhir pekan di mess. Migrasi `005_office_social`. |

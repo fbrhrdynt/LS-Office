@@ -2,6 +2,7 @@ import { tx } from './db.mjs';
 import { config } from './config.mjs';
 import { respond } from './ai.mjs';
 import { profileText, recentIdeaTitles } from './profiles.mjs';
+import { keepApprovedVideo } from './library.mjs';
 import { WORKFLOWS, COORDINATOR, GATE_LABEL, stepDef, STORY_EPISODE_WORKFLOW, durationTarget } from '../workflows.mjs';
 
 export const TASK_TYPES = ['text', 'animated_video', 'web_build', 'web_update', 'story_series', 'story_episode'];
@@ -360,6 +361,15 @@ export async function decide(pool, taskId, decision, opts = {}) {
       if (gate === 'publish') {
         const plan = buildPublishPlan(gateStep.output_json, opts, task.meta);
         await createPublicationJobs(c, task, plan);
+        // Keep the approved MP4 for good (readable name) so it can always be downloaded again for a manual upload.
+        const kept = await keepApprovedVideo(task);
+        if (kept) await c.query("UPDATE tasks SET meta=meta||jsonb_build_object('approvedVideo',$2::jsonb) WHERE id=$1", [task.id, JSON.stringify({ ...kept, at: new Date().toISOString() })]);
+        const waiting = (await c.query("SELECT platform,caption,hashtags FROM publication_jobs WHERE task_id=$1 AND status='awaiting_connection' ORDER BY platform", [task.id])).rows;
+        if (waiting.length) {
+          await notify(c, { taskId: task.id, kind: 'info', title: '📦 Siap upload manual: ' + task.title,
+            body: 'Akun ' + waiting.map((w) => w.platform).join(', ') + ' belum terhubung. Video & caption tersimpan: download di task ini atau Studio → Siap upload, lalu tandai "Sudah diupload".',
+            action: { uploadKit: true } });
+        }
         d.publish = plan;
         result.publication = plan;
         if (task.task_type === 'story_episode' && task.series_id) {

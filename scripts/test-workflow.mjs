@@ -9,6 +9,7 @@ import { buildPublishPlan, parseLocal } from '../server/lib/engine.mjs';
 import { cleanNarration, alignWords, spokenText, evenWords, hasCues, friendlyVoiceError, deliveryTags, mixArgs } from '../server/video/produce.mjs';
 import { formatOutput, scriptCheckReport } from '../server/lib/format.mjs';
 import { profileText } from '../server/lib/profiles.mjs';
+import { slugify, uploadText } from '../server/lib/library.mjs';
 import { alignmentToWords, narrationVoices, voiceNamedIn } from '../server/lib/ai.mjs';
 
 let n = 0;
@@ -153,6 +154,11 @@ t('account profile text lists only what is filled', () => {
   assert.match(p, /Dilarang: janji penghasilan/);
   assert.doesNotMatch(p, /Penonton/);
   assert.equal(profileText(null), '');
+});
+t('manual upload: caption + missing hashtags, readable file names', () => {
+  assert.equal(uploadText({ caption: 'Part 2 sudah tayang! #cerita', hashtags: ['#cerita', 'drama', '#fyp'] }), 'Part 2 sudah tayang! #cerita\n\n#drama #fyp');
+  assert.equal(uploadText({ caption: 'Tanpa tag', hashtags: [] }), 'Tanpa tag');
+  assert.equal(slugify('Pamali Jam 3: Lampu Minyak — Part 1'), 'pamali-jam-3-lampu-minyak-part-1');
 });
 const S = await import('../server/lib/social.mjs');
 t('social: whereIs follows the personal schedule (WIB)', () => {

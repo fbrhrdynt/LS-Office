@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, fmtTime, usd, GATE, REVISE_OPTIONS, STATUS_LABEL, TYPE_LABEL, wibToLocalInput, type TaskDetail, type Step, type PubJob } from './api';
+import UploadKit from './UploadKit';
+import { api, fmtTime, usd, GATE, REVISE_OPTIONS, STATUS_LABEL, TYPE_LABEL, wibToLocalInput, type TaskDetail, type Step } from './api';
 
 export default function TaskView({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const [d, setD] = useState<TaskDetail | null>(null);
@@ -53,7 +54,7 @@ export default function TaskView({ id, onClose, onChanged }: { id: string; onClo
         <Revise gate={gate} busy={busy} onSend={(notes, restartFrom) => decide('changes_requested', { notes, restartFrom }, 'Revisi terkirim.')} onReject={() => { if (confirm('Tolak task ini? Semua tahap berikutnya dibatalkan.')) void decide('rejected', {}, 'Task ditolak.'); }} />
       </div>}
 
-      {d.publicationJobs.length > 0 && <section className="lc-section"><h4>Posting</h4>{d.publicationJobs.map((j) => <PubRow key={j.id} j={j} onAct={(a) => act(() => api('/publications/' + j.id + '/' + a, { json: {} }), 'Status posting diperbarui.')} />)}</section>}
+      {d.publicationJobs.length > 0 && <UploadKit taskId={id} jobs={d.publicationJobs} fileName={task.meta?.approvedVideo?.name} onChanged={() => { void load(); onChanged(); }} />}
 
       {d.workflowSteps.length > 0 && <section className="lc-section"><h4>Alur kerja</h4><ol className="lc-steps">{d.workflowSteps.map((s) => <StepRow key={s.id} s={s} runs={d.runs} />)}</ol></section>}
       {!d.workflowSteps.length && lastRun && gate !== 'task_review' && <Output title="Hasil" text={lastRun.output_text} />}
@@ -182,19 +183,3 @@ function Revise({ gate, busy, onSend, onReject }: { gate: string; busy: boolean;
   );
 }
 
-function PubRow({ j, onAct }: { j: PubJob; onAct: (a: 'retry' | 'cancel' | 'now') => void }) {
-  return (
-    <div className="lc-pub">
-      <b>{j.platform}</b>
-      <span className="lc-chip sm" data-s={j.status}>{STATUS_LABEL[j.status] || j.status}</span>
-      <small>{j.status === 'published' ? 'tayang ' + fmtTime(j.published_at) : 'jadwal ' + fmtTime(j.scheduled_at)}</small>
-      {j.post_url && <a href={j.post_url} target="_blank" rel="noreferrer">Lihat ↗</a>}
-      {j.error_message && <small className="lc-error sm">{j.error_message}</small>}
-      <span className="lc-row">
-        {j.status === 'failed' && <button onClick={() => onAct('retry')}>Ulangi</button>}
-        {j.status === 'scheduled' && <button onClick={() => onAct('now')}>Sekarang</button>}
-        {['scheduled', 'awaiting_connection', 'failed'].includes(j.status) && <button onClick={() => onAct('cancel')}>Batal</button>}
-      </span>
-    </div>
-  );
-}

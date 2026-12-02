@@ -114,3 +114,9 @@ systemctl status ls-office-{api,worker,render,publisher,telegram,devagent}
 journalctl -u ls-office-render -f
 curl -s http://127.0.0.1:3215/api/health
 ```
+
+## Video yang disetujui
+
+Saat posting disetujui, MP4 final di-hard-link ke `/var/lib/ls-office/media/approved/` (nama: tanggal-judul-id). Jangan hapus folder ini;
+folder `media/videos/` berisi semua versi render (termasuk revisi) dan boleh dibersihkan manual bila disk penuh, asalkan
+`approved/` tetap ada. Folder ini ikut backup harian media.

@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { api, fmtTime, usd, STATUS_LABEL, type Profile, type Project, type SocialPlatform } from './api';
+import { api, fmtTime, usd, STATUS_LABEL, type LibraryVideo, type Profile, type Project, type SocialPlatform } from './api';
+import { PostCard } from './UploadKit';
 
 export function Social() {
   const [platforms, setPlatforms] = useState<SocialPlatform[]>([]);
@@ -158,6 +159,36 @@ export function Profiles() {
           {error && <p className="lc-error">{error}</p>}
         </form>
       )}
+    </section>
+  );
+}
+
+/** Every approved video with its final captions: download again and upload by hand any time. */
+export function ReadyToUpload({ onOpen }: { onOpen: (id: string) => void }) {
+  const [videos, setVideos] = useState<LibraryVideo[]>([]);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const load = useCallback(async () => { try { setVideos((await api<{ videos: LibraryVideo[] }>('/library')).videos); } catch { /* keep */ } }, []);
+  useEffect(() => { void load(); }, [load]);
+  const pending = videos.filter((v) => v.posts.some((p) => p.status !== 'published'));
+  return (
+    <section className="lc-section"><h4>📦 Siap upload {pending.length > 0 && <span className="lc-chip sm" data-s="awaiting_connection">{pending.length} menunggu</span>}</h4>
+      <p className="lc-muted">Semua video yang sudah kamu setujui, lengkap dengan caption final per platform. Download, upload sendiri, lalu tandai "Sudah saya upload".</p>
+      {!videos.length && <p className="lc-muted">Belum ada video yang disetujui untuk diposting.</p>}
+      {videos.map((v) => {
+        const left = v.posts.filter((p) => p.status !== 'published').length;
+        return (
+          <div key={v.id} className="lc-card">
+            <div className="lc-row between"><b>{v.title}</b><span className="lc-chip sm" data-s={left ? 'awaiting_connection' : 'published'}>{left ? left + ' platform belum' : 'Semua sudah'}</span></div>
+            <p className="lc-muted">{v.posts.map((p) => p.platform + (p.status === 'published' ? ' ✓' : '')).join(' · ')} · {fmtTime(v.updated_at)}</p>
+            <div className="lc-row">
+              <a className="lc-btn" href={'/api/tasks/' + v.id + '/video?download=1'}>⬇ Download MP4</a>
+              <button type="button" onClick={() => setOpenId(openId === v.id ? null : v.id)}>{openId === v.id ? 'Tutup caption' : '📋 Caption'}</button>
+              <button type="button" className="sm" onClick={() => onOpen(v.id)}>Buka task</button>
+            </div>
+            {openId === v.id && v.posts.map((p) => <PostCard key={p.id} j={p} onChanged={() => void load()} />)}
+          </div>
+        );
+      })}
     </section>
   );
 }

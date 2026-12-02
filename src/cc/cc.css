@@ -158,3 +158,11 @@
 @media (prefers-reduced-motion: reduce) { .wa-dots i { animation: none; } }
 /* On phones the required template credit sits bottom-left: keep the compose bar above it. */
 @media (max-width: 600px) { .lc-body.is-chat { padding-bottom: 0; } .wa-compose { padding-bottom: calc(30px + env(safe-area-inset-bottom)); } }
+
+/* ---------- upload kit (manual upload while social accounts are not connected) ---------- */
+.lc-kit .lc-video { display: block; margin: 6px auto 10px; max-height: 52vh; width: auto; max-width: 100%; }
+.lc-kit > .lc-btn { margin-bottom: 4px; }
+.lc-kit-post { display: grid; gap: 6px; margin-top: 10px; padding: 10px; border-radius: 12px; background: #141d32; border: 1px solid var(--line); }
+.lc-kit-post[data-done] { opacity: 0.85; border-color: #24584f; }
+.lc .lc-kit-post textarea { font-size: 12.5px; line-height: 1.45; background: #0f1729; }
+.lc-kit-line { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 12px; }

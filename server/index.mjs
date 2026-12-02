@@ -11,6 +11,7 @@ import { buildAuthorizationUrl, completeOAuth, oauthConfiguration } from './soci
 import { listElevenVoices, narrationVoices } from './lib/ai.mjs';
 import { activeConversations, GROUP } from './lib/social.mjs';
 import { listProfiles, saveProfile, deleteProfile } from './lib/profiles.mjs';
+import { approvedVideos, keepApprovedVideo, uploadText } from './lib/library.mjs';
 import PERSONNEL from '../shared/personnel.json' with { type: 'json' };
 
 const pool = createPool(Number(process.env.DB_POOL_MAX || 6));
@@ -173,20 +174,24 @@ const server = http.createServer(async (req, res) => {
       const [runs, steps, jobs, events, cost, project] = await Promise.all([
         pool.query('SELECT id,status,output_text,error_message,started_at,finished_at,cost_usd::float AS cost,executor,step_id FROM task_runs WHERE task_id=$1 ORDER BY attempt DESC LIMIT 30', [m[1]]),
         pool.query('SELECT s.id,s.step_order,s.step_key,s.title,s.status,s.requires_approval,s.output_text,s.output_json,s.decision,s.revision_notes,s.attempts,s.started_at,s.finished_at,s.assignee_id,s.executor,e.name AS assignee_name FROM workflow_steps s LEFT JOIN employees e ON e.id=s.assignee_id WHERE s.task_id=$1 ORDER BY s.step_order', [m[1]]),
-        pool.query('SELECT id,platform,status,caption,hashtags,title,scheduled_at,post_url,error_message,attempts,published_at FROM publication_jobs WHERE task_id=$1 ORDER BY platform', [m[1]]),
+        pool.query('SELECT id,platform,status,manual,caption,hashtags,title,scheduled_at,post_url,error_message,attempts,published_at FROM publication_jobs WHERE task_id=$1 ORDER BY platform', [m[1]]),
         pool.query('SELECT event_type AS type,payload,created_at FROM task_events WHERE task_id=$1 ORDER BY created_at DESC LIMIT 40', [m[1]]),
         pool.query('SELECT round(COALESCE(sum(cost_usd),0)::numeric,4)::float AS cost FROM usage_ledger WHERE task_id=$1', [m[1]]),
         t.rows[0].project_id ? pool.query('SELECT id,slug,name FROM dev_projects WHERE id=$1', [t.rows[0].project_id]) : { rows: [] },
       ]);
       const task = t.rows[0];
+      task.has_video = Boolean(task.artifact_path && String(task.artifact_mime || 'video/mp4').startsWith('video/'));
       delete task.artifact_path;
-      task.has_video = Boolean(t.rows[0].artifact_name && task.task_type === 'animated_video');
-      return json(res, 200, { task, runs: runs.rows, workflowSteps: steps.rows, publicationJobs: jobs.rows, events: events.rows, cost: cost.rows[0].cost, project: project.rows[0] || null });
+      if (task.meta?.approvedVideo) task.meta.approvedVideo = { name: task.meta.approvedVideo.name, at: task.meta.approvedVideo.at };
+      return json(res, 200, { task, runs: runs.rows, workflowSteps: steps.rows, publicationJobs: jobs.rows.map((j) => ({ ...j, text: uploadText(j) })), events: events.rows, cost: cost.rows[0].cost, project: project.rows[0] || null });
     }
     if (m && m[2] === 'video' && (method === 'GET' || method === 'HEAD')) {
-      const q = await pool.query('SELECT artifact_path,artifact_mime,artifact_name FROM tasks WHERE id=$1 AND artifact_path IS NOT NULL', [m[1]]);
+      const q = await pool.query("SELECT artifact_path,artifact_mime,artifact_name,meta->'approvedVideo' AS approved FROM tasks WHERE id=$1 AND artifact_path IS NOT NULL", [m[1]]);
       if (!q.rowCount) return json(res, 404, { error: 'Video belum tersedia' });
-      return streamFile(req, res, q.rows[0].artifact_path, q.rows[0].artifact_mime, url.searchParams.get('download') ? q.rows[0].artifact_name : null);
+      // The approved copy wins (it stays even if render drafts are cleaned up); fall back to the latest render.
+      const v = q.rows[0];
+      const kept = v.approved?.path && (await stat(v.approved.path).catch(() => null))?.isFile();
+      return streamFile(req, res, kept ? v.approved.path : v.artifact_path, v.artifact_mime, url.searchParams.get('download') ? (kept ? v.approved.name : v.artifact_name) : null);
     }
     if (m && m[2] === 'approval' && method === 'POST') {
       const b = await body(req);
@@ -240,6 +245,23 @@ const server = http.createServer(async (req, res) => {
       if (!r.rowCount) return json(res, 409, { error: 'Status posting tidak bisa diubah' });
       return json(res, 200, { ok: true, status: r.rows[0].status });
     }
+    // Manual upload: the Director posted it themself; optionally with the post link. "undo" puts it back.
+    const pm = route.match(new RegExp(`^/api/publications/(${UUID})/(manual|undo)$`));
+    if (pm && method === 'POST') {
+      const b = await body(req);
+      const link = String(b.url || '').trim().slice(0, 500);
+      if (link && !/^https:\/\//i.test(link)) return json(res, 400, { error: 'Link harus diawali https://' });
+      const r = pm[2] === 'manual'
+        ? await pool.query("UPDATE publication_jobs SET status='published',manual=true,post_url=NULLIF($2,''),published_at=now(),error_message=NULL,updated_at=now() WHERE id=$1 AND status IN ('awaiting_connection','scheduled','failed','cancelled') RETURNING task_id", [pm[1], link])
+        : await pool.query("UPDATE publication_jobs SET status=CASE WHEN account_id IS NULL THEN 'awaiting_connection' ELSE 'scheduled' END,manual=false,post_url=NULL,published_at=NULL,updated_at=now() WHERE id=$1 AND status='published' AND manual RETURNING task_id", [pm[1]]);
+      if (!r.rowCount) return json(res, 409, { error: 'Status posting tidak bisa diubah' });
+      const taskId = r.rows[0].task_id;
+      const left = await pool.query("SELECT count(*) FILTER (WHERE status IN ('scheduled','queued','publishing','processing','awaiting_connection','failed'))::int AS open, count(*) FILTER (WHERE status='published')::int AS done FROM publication_jobs WHERE task_id=$1", [taskId]);
+      if (pm[2] === 'manual' && left.rows[0].open === 0 && left.rows[0].done > 0) await pool.query("UPDATE tasks SET status='completed',updated_at=now() WHERE id=$1 AND status='approved'", [taskId]);
+      if (pm[2] === 'undo') await pool.query("UPDATE tasks SET status='approved',updated_at=now() WHERE id=$1 AND status='completed'", [taskId]);
+      return json(res, 200, { ok: true });
+    }
+    if (route === '/api/library' && method === 'GET') return json(res, 200, { videos: (await approvedVideos(pool)).map(({ approved, ...v }) => ({ ...v, file: approved?.name || null })) });
     if (route === '/api/publications' && method === 'GET') {
       const q = await pool.query("SELECT j.id,j.platform,j.status,j.scheduled_at,j.published_at,j.post_url,j.error_message,t.id AS task_id,t.title FROM publication_jobs j JOIN tasks t ON t.id=j.task_id WHERE j.status<>'cancelled' ORDER BY COALESCE(j.scheduled_at,j.created_at) DESC LIMIT 50");
       return json(res, 200, { jobs: q.rows });
@@ -362,6 +384,12 @@ const server = http.createServer(async (req, res) => {
 async function start() {
   if (!config.adminToken || !config.databaseUrl) throw new Error('DATABASE_URL and LS_OFFICE_ADMIN_TOKEN are required');
   await migrate(pool);
+  // Videos approved before the library existed: keep their final MP4 too.
+  const old = await pool.query("SELECT t.id,t.title,t.artifact_path FROM tasks t WHERE t.artifact_path IS NOT NULL AND NOT (t.meta ? 'approvedVideo') AND EXISTS (SELECT 1 FROM publication_jobs j WHERE j.task_id=t.id)");
+  for (const t of old.rows) {
+    const kept = await keepApprovedVideo(t);
+    if (kept) await pool.query("UPDATE tasks SET meta=meta||jsonb_build_object('approvedVideo',$2::jsonb) WHERE id=$1", [t.id, JSON.stringify({ ...kept, at: new Date().toISOString() })]);
+  }
   server.listen(config.port, '127.0.0.1', () => console.log('LS Office API listening on 127.0.0.1:' + config.port));
 }
 start().catch((e) => { console.error(e); process.exit(1); });
