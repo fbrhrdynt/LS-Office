@@ -26,6 +26,19 @@ export async function keepApprovedVideo(task) {
   }
 }
 
+/**
+ * Worker loop: the API is read-only on media (systemd sandbox), so the worker keeps approved videos.
+ * Picks up every task whose posting was approved (it has publication jobs) and has no kept copy yet.
+ */
+export async function keepPendingApproved(pool) {
+  const r = await pool.query("SELECT t.id,t.title,t.artifact_path FROM tasks t WHERE t.artifact_path IS NOT NULL AND NOT (t.meta ? 'approvedVideo') AND EXISTS (SELECT 1 FROM publication_jobs j WHERE j.task_id=t.id) ORDER BY t.updated_at LIMIT 5");
+  for (const t of r.rows) {
+    const kept = await keepApprovedVideo(t);
+    await pool.query("UPDATE tasks SET meta=meta||jsonb_build_object('approvedVideo',$2::jsonb) WHERE id=$1", [t.id, JSON.stringify(kept ? { ...kept, at: new Date().toISOString() } : { error: true, at: new Date().toISOString() })]);
+  }
+  return false;
+}
+
 /** Full text to paste when uploading by hand: caption, then hashtags that are not already in it. */
 export function uploadText(job) {
   const caption = String(job.caption || '').trim();

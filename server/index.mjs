@@ -11,7 +11,7 @@ import { buildAuthorizationUrl, completeOAuth, oauthConfiguration } from './soci
 import { listElevenVoices, narrationVoices } from './lib/ai.mjs';
 import { activeConversations, GROUP } from './lib/social.mjs';
 import { listProfiles, saveProfile, deleteProfile } from './lib/profiles.mjs';
-import { approvedVideos, keepApprovedVideo, uploadText } from './lib/library.mjs';
+import { approvedVideos, uploadText } from './lib/library.mjs';
 import PERSONNEL from '../shared/personnel.json' with { type: 'json' };
 
 const pool = createPool(Number(process.env.DB_POOL_MAX || 6));
@@ -384,12 +384,6 @@ const server = http.createServer(async (req, res) => {
 async function start() {
   if (!config.adminToken || !config.databaseUrl) throw new Error('DATABASE_URL and LS_OFFICE_ADMIN_TOKEN are required');
   await migrate(pool);
-  // Videos approved before the library existed: keep their final MP4 too.
-  const old = await pool.query("SELECT t.id,t.title,t.artifact_path FROM tasks t WHERE t.artifact_path IS NOT NULL AND NOT (t.meta ? 'approvedVideo') AND EXISTS (SELECT 1 FROM publication_jobs j WHERE j.task_id=t.id)");
-  for (const t of old.rows) {
-    const kept = await keepApprovedVideo(t);
-    if (kept) await pool.query("UPDATE tasks SET meta=meta||jsonb_build_object('approvedVideo',$2::jsonb) WHERE id=$1", [t.id, JSON.stringify({ ...kept, at: new Date().toISOString() })]);
-  }
   server.listen(config.port, '127.0.0.1', () => console.log('LS Office API listening on 127.0.0.1:' + config.port));
 }
 start().catch((e) => { console.error(e); process.exit(1); });

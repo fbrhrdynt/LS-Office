@@ -6,6 +6,7 @@ import { respond, listElevenVoices, narrationVoices, voiceNamedIn } from './lib/
 import { workContext } from './lib/engine.mjs';
 import { answerNextMessage } from './lib/chat.mjs';
 import { socialTick } from './lib/social.mjs';
+import { keepPendingApproved } from './lib/library.mjs';
 import { config } from './lib/config.mjs';
 import { SCHEMAS, SCRIPT_CHECK_SCORE_MIN, stepDef, durationTarget } from './workflows.mjs';
 import { formatOutput, scriptCheckReport } from './lib/format.mjs';
@@ -187,5 +188,5 @@ await startWorker({
   name: 'ls-office-worker',
   executors: ['agent', 'qa'],
   execute: (job, opts) => (job.executor === 'qa' ? qaVideo(job, opts) : agentStep(job, opts)),
-  extraLoops: [{ every: 1500, fn: answerNextMessage }, { every: 4000, fn: socialTick }],
+  extraLoops: [{ every: 1500, fn: answerNextMessage }, { every: 4000, fn: socialTick }, { every: 15000, fn: keepPendingApproved }],
 });
