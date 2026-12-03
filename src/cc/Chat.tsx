@@ -107,6 +107,27 @@ export default function Chat({ employees, thread, setThread }: { employees: Empl
   return <Conversation key={thread} thread={thread} employees={employees} byKey={byKey} onBack={() => setView('list')} onSeen={markSeen} />;
 }
 
+type Auto = { on: boolean; at: string | null; today: { usd: number; calls: number } };
+
+/** Start/stop the team's automatic chatter (it costs tokens); replies to the Director always work. */
+function AutoChatToggle() {
+  const [auto, setAuto] = useState<Auto | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { void api<Auto>('/chat/auto').then(setAuto).catch(() => {}); }, []);
+  const flip = async () => {
+    if (!auto) return;
+    setBusy(true);
+    try { setAuto(await api<Auto>('/chat/auto', { json: { on: !auto.on } })); } finally { setBusy(false); }
+  };
+  if (!auto) return null;
+  return (
+    <button type="button" className={'wa-auto' + (auto.on ? ' on' : '')} disabled={busy} onClick={() => void flip()}
+      title={(auto.on ? 'Tim sedang ngobrol otomatis. ' : 'Obrolan otomatis mati; tim hanya membalas pesanmu. ') + 'Biaya grup hari ini ±$' + auto.today.usd.toFixed(3)}>
+      {auto.on ? '⏸ Stop obrolan' : '▶ Mulai obrolan'}
+    </button>
+  );
+}
+
 function Conversation({ thread, employees, byKey, onBack, onSeen }: { thread: string; employees: Employee[]; byKey: (k: string) => Employee | undefined; onBack: () => void; onSeen: (k: string, at: string) => void }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [typing, setTyping] = useState<string | null>(null);
@@ -156,10 +177,11 @@ function Conversation({ thread, employees, byKey, onBack, onSeen }: { thread: st
           <b>{group ? 'Grup Kantor' : who?.name}</b>
           <small className={/mengetik/.test(status) ? 'typing' : ''}>{status}</small>
         </span>
+        {group && <AutoChatToggle />}
       </div>
       <div className="wa-wall" ref={box} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
         <p className="wa-sys">{group
-          ? '🔒 Grup semua karyawan. Mereka diskusi kerjaan & ngobrol santai di sini; sebut nama kalau pesanmu untuk orang tertentu.'
+          ? '🔒 Grup semua karyawan. Tim selalu membalas pesanmu (sebut nama kalau untuk orang tertentu). Obrolan otomatis antar karyawan (diskusi kerjaan, ngobrol santai) hanya jalan kalau kamu tekan ▶ Mulai obrolan — hemat token.'
           : thread === 'alex' ? '🔒 ' + who?.role + '. Tanya status kantor atau minta pekerjaan baru; Alex yang meneruskan ke tim.' : '🔒 ' + who?.role + '. Minta pekerjaan baru, nanti ditawari dibuatkan task.'}</p>
         {messages.map((m, i) => {
           const me = m.sender === 'director';

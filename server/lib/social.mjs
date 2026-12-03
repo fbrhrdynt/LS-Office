@@ -6,7 +6,7 @@
  * Conversations are grounded on real data (tasks, step outputs, Director decisions). Opinions and ideas are allowed;
  * inventing progress, numbers or results is not. Each conversation is one cheap model call, capped per day.
  */
-import { tx, budgetExceeded } from './db.mjs';
+import { tx, budgetExceeded, getSetting, setSetting } from './db.mjs';
 import { respond } from './ai.mjs';
 import { config } from './config.mjs';
 import { createTask } from './engine.mjs';
@@ -169,9 +169,33 @@ async function casualConversation(pool, where, min) {
   return saveConversation(pool, { kind: 'santai', topic: r.json.topic, place, messages: r.json.messages.filter((m) => pick.includes(m.speaker)) });
 }
 
+/**
+ * Automatic chatter (work talk + casual talk) costs tokens all day, so it only runs while the Director has started it
+ * (Chat → Grup Kantor → ▶ Mulai, or Telegram /grup mulai). Replies to the Director's own messages always work.
+ */
+export async function autoChat(pool) {
+  const s = await getSetting(pool, 'social.auto', null);
+  return { on: Boolean(s?.on), at: s?.at ?? null };
+}
+export async function setAutoChat(pool, on) {
+  await setSetting(pool, 'social.auto', { on: Boolean(on), at: new Date().toISOString() });
+  // Work events that happened while it was off are not talked about afterwards.
+  if (on) await pool.query('UPDATE social_queue SET done_at=now() WHERE done_at IS NULL');
+  return autoChat(pool);
+}
+/** Group chat spend today (WIB) for the toggle's label. */
+export async function chatCostToday(pool) {
+  const r = await pool.query("SELECT COALESCE(sum(cost_usd),0)::float AS usd, count(*)::int AS calls FROM usage_ledger WHERE step_key='grup' AND created_at >= date_trunc('day', now() AT TIME ZONE $1) AT TIME ZONE $1", [config.timezone]);
+  return r.rows[0];
+}
+
 /** One step of office social life; returns true when it did something (the caller loops while true). */
 export async function socialTick(pool) {
   if (await answerDirector(pool)) return true;
+  if (!(await autoChat(pool)).on) {
+    await pool.query("UPDATE social_queue SET done_at=now() WHERE done_at IS NULL AND created_at < now()-interval '1 minute'");
+    return false;
+  }
   if (await budgetExceeded(pool)) return false;
   const active = await pool.query('SELECT 1 FROM conversations WHERE ends_at > now() LIMIT 1');
   if (active.rowCount) return false;

@@ -5,6 +5,7 @@ import { createPool, migrate, getSetting, setSetting } from './lib/db.mjs';
 import { config } from './lib/config.mjs';
 import { createTask, decide, retry, officeState } from './lib/engine.mjs';
 import { uploadText } from './lib/library.mjs';
+import { setAutoChat } from './lib/social.mjs';
 import PERSONNEL from '../shared/personnel.json' with { type: 'json' };
 
 if (!config.telegramToken) {
@@ -150,11 +151,16 @@ async function main() {
         return send(chat.id, '✏️ Revisi dikirim' + (r.restartFrom ? ', diulang dari tahap ' + r.restartFrom + (r.routeReason ? ' (' + r.routeReason + ')' : '') : '') + '. Nanti aku kabari hasil barunya.');
       } catch (e) { return send(chat.id, '⚠️ ' + e.message); }
     }
-    if (/^\/(start|help)\b/.test(text)) return send(chat.id, 'Perintah:\n/status — siapa sedang apa\n/video <brief> — minta tim creative bikin video\n/cerita <brief> — minta tim bikin cerita bersambung (Part 1, 2, 3…)\n/web <brief> — minta tim web bikin website baru\n/tugas <@nama> <instruksi> — tugas teks ke karyawan\n/grup — lihat obrolan Grup Kantor · /grup <pesan> — tulis ke grup · /grup on|off — teruskan obrolan grup ke sini\n\nChat biasa diteruskan ke Alex. Awali dengan @nama untuk chat ke karyawan tertentu, mis. "@nadia ada ide konten hari ini?"');
+    if (/^\/(start|help)\b/.test(text)) return send(chat.id, 'Perintah:\n/status — siapa sedang apa\n/video <brief> — minta tim creative bikin video\n/cerita <brief> — minta tim bikin cerita bersambung (Part 1, 2, 3…)\n/web <brief> — minta tim web bikin website baru\n/tugas <@nama> <instruksi> — tugas teks ke karyawan\n/grup — lihat obrolan Grup Kantor · /grup <pesan> — tulis ke grup · /grup mulai|stop — nyalakan/matikan obrolan otomatis tim · /grup on|off — teruskan obrolan grup ke sini\n\nChat biasa diteruskan ke Alex. Awali dengan @nama untuk chat ke karyawan tertentu, mis. "@nadia ada ide konten hari ini?"');
     if (/^\/status\b/.test(text)) return send(chat.id, await statusText());
     const grup = /^\/grup(?:@\w+)?(?:\s+([\s\S]+))?$/i.exec(text);
     if (grup) {
       const arg = (grup[1] || '').trim();
+      if (/^(mulai|start|stop|berhenti)$/i.test(arg)) {
+        const on = /^(mulai|start)$/i.test(arg);
+        await setAutoChat(pool, on);
+        return send(chat.id, on ? '▶️ Obrolan otomatis Grup Kantor dimulai: tim saling diskusi & ngobrol (memakai token AI). Hentikan dengan /grup stop' : '⏸ Obrolan otomatis dihentikan. Tim tetap membalas kalau kamu menulis di grup.');
+      }
       if (/^(on|off)$/i.test(arg)) {
         const on = arg.toLowerCase() === 'on';
         await setSetting(pool, 'telegram.grup', { on, lastAt: new Date().toISOString() });

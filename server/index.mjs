@@ -9,7 +9,7 @@ import { createPool, migrate, getSetting, setSetting, todayUsage, tx } from './l
 import { createTask, decide, retry, cancel, officeState, createEpisodeTask } from './lib/engine.mjs';
 import { buildAuthorizationUrl, completeOAuth, oauthConfiguration } from './social-oauth.mjs';
 import { listElevenVoices, narrationVoices } from './lib/ai.mjs';
-import { activeConversations, GROUP } from './lib/social.mjs';
+import { activeConversations, autoChat, chatCostToday, GROUP, setAutoChat } from './lib/social.mjs';
 import { listProfiles, saveProfile, deleteProfile } from './lib/profiles.mjs';
 import { approvedVideos, uploadText } from './lib/library.mjs';
 import PERSONNEL from '../shared/personnel.json' with { type: 'json' };
@@ -156,16 +156,29 @@ const server = http.createServer(async (req, res) => {
     /* tasks */
     if (route === '/api/tasks' && method === 'GET') {
       const q = await pool.query(`SELECT t.id,t.title,t.status,t.task_type,t.priority,t.assignee_id,t.created_at,t.updated_at,t.artifact_name,t.revision_count,e.name AS assignee_name,
+          t.series_id,t.part_no,t.meta->>'group' AS grp,sr.title AS series_title,p.name AS project_name,cp.name AS profile_name,
           (SELECT json_build_object('key',s.step_key,'title',s.title,'status',s.status,'assignee',s.assignee_id) FROM workflow_steps s WHERE s.task_id=t.id AND s.status IN ('running','awaiting_approval','failed','pending') ORDER BY s.step_order LIMIT 1) AS current_step,
           (SELECT count(*)::int FROM workflow_steps s WHERE s.task_id=t.id) AS steps_total,
           (SELECT count(*)::int FROM workflow_steps s WHERE s.task_id=t.id AND s.status IN ('completed','skipped')) AS steps_done
-        FROM tasks t JOIN employees e ON e.id=t.assignee_id ORDER BY t.updated_at DESC LIMIT 100`);
+        FROM tasks t JOIN employees e ON e.id=t.assignee_id
+          LEFT JOIN series sr ON sr.id=t.series_id LEFT JOIN dev_projects p ON p.id=t.project_id
+          LEFT JOIN content_profiles cp ON cp.id::text=t.meta->>'profileId'
+        ORDER BY t.updated_at DESC LIMIT 300`);
       return json(res, 200, { tasks: q.rows });
     }
     if (route === '/api/tasks' && method === 'POST') {
       const b = await body(req);
       const task = await createTask(pool, { ...b, source: 'web' });
       return json(res, 201, { task });
+    }
+    // Theme / group a task is filed under in the Work tab ("" = automatic: series, account, project).
+    const tg = route.match(new RegExp(`^/api/tasks/(${UUID})/group$`, 'i'));
+    if (tg && method === 'POST') {
+      const g = String((await body(req)).group || '').trim().slice(0, 60);
+      // A series is one theme: every part (and the task that created the series) moves together.
+      const r = await pool.query(`UPDATE tasks SET meta=CASE WHEN $2='' THEN meta-'group' ELSE meta||jsonb_build_object('group',$2::text) END
+        WHERE id=$1 OR (series_id IS NOT NULL AND series_id=(SELECT series_id FROM tasks WHERE id=$1)) RETURNING id`, [tg[1], g]);
+      return json(res, r.rowCount ? 200 : 404, { ok: r.rowCount > 0 });
     }
     const m = route.match(new RegExp(`^/api/tasks/(${UUID})(?:/(approval|video|retry|cancel))?$`, 'i'));
     if (m && method === 'GET' && !m[2]) {
@@ -277,6 +290,13 @@ const server = http.createServer(async (req, res) => {
       if (b.all) await pool.query("UPDATE notifications SET read_at=now() WHERE read_at IS NULL AND kind NOT IN ('approval')");
       else if (Array.isArray(b.ids)) await pool.query('UPDATE notifications SET read_at=now() WHERE id = ANY($1::bigint[]) AND read_at IS NULL', [b.ids.map(Number).filter(Number.isFinite)]);
       return json(res, 200, { ok: true });
+    }
+
+    /* group chat: automatic chatter on/off */
+    if (route === '/api/chat/auto' && method === 'GET') return json(res, 200, { ...(await autoChat(pool)), today: await chatCostToday(pool) });
+    if (route === '/api/chat/auto' && method === 'POST') {
+      const b = await body(req);
+      return json(res, 200, { ...(await setAutoChat(pool, b.on)), today: await chatCostToday(pool) });
     }
 
     /* chat */

@@ -94,10 +94,10 @@ export default function CommandCenter({ open, onClose, focus, onAuth, onUnread }
 
           {tab === 'work' && (taskId ? <TaskView id={taskId} onClose={() => setTaskId(null)} onChanged={refresh} /> : <>
             <div className="lc-row between"><h4>Pekerjaan</h4><button className="lc-primary sm" onClick={() => setShowNew((v) => !v)}>{showNew ? 'Tutup' : '+ Perintah baru'}</button></div>
-            {showNew && <NewTask employees={employees} projects={projects} onCreated={(id) => { setShowNew(false); void refresh(); openTask(id); }} />}
+            {showNew && <NewTask employees={employees} projects={projects} groups={[...new Set(tasks.map((t) => t.grp).filter(Boolean) as string[])]} onCreated={(id) => { setShowNew(false); void refresh(); openTask(id); }} />}
             {overview && <div className="lc-stats">{[['Dikerjakan', overview.counts.in_progress || 0], ['Antre', overview.counts.queued || 0], ['Keputusan', overview.counts.review || 0], ['Terjadwal', overview.counts.approved || 0], ['Selesai', overview.counts.completed || 0]].map(([k, v]) => <div key={k}><b>{v}</b><small>{k}</small></div>)}</div>}
             {tasks.length === 0 && <p className="lc-empty">Belum ada pekerjaan. Klik "+ Perintah baru".</p>}
-            {tasks.map((t) => <TaskCard key={t.id} t={t} onOpen={() => openTask(t.id)} />)}
+            {tasks.length > 0 && <TaskGroups tasks={tasks} onOpen={openTask} />}
           </>)}
 
           {tab === 'chat' && <Chat employees={employees} thread={thread} setThread={setThread} />}
@@ -106,6 +106,60 @@ export default function CommandCenter({ open, onClose, focus, onAuth, onUnread }
         </div>
       </>}
     </aside>
+  );
+}
+
+type Group = { key: string; icon: string; label: string; sub: string; tasks: TaskRow[] };
+const ACTIVE = ['queued', 'assigned', 'in_progress', 'review', 'changes_requested', 'failed', 'approved'];
+
+/** Which folder a task belongs to: the theme you gave it, else its series, account, project or kind. */
+function groupOf(t: TaskRow): Omit<Group, 'tasks'> {
+  if (t.grp) return { key: 'g:' + t.grp.toLowerCase(), icon: '🏷️', label: t.grp, sub: 'Tema' };
+  if (t.task_type.startsWith('story')) return t.series_id && t.series_title ? { key: 's:' + t.series_id, icon: '🎞️', label: t.series_title, sub: 'Cerita bersambung' } : { key: 't:' + t.id, icon: '🎞️', label: t.title, sub: 'Seri baru (belum jadi)' };
+  if (t.task_type.startsWith('web')) return t.project_name ? { key: 'p:' + t.project_name, icon: '🧑‍💻', label: t.project_name, sub: 'Website' } : { key: 'web', icon: '🧑‍💻', label: 'Website', sub: 'Website' };
+  if (t.task_type === 'animated_video') return t.profile_name ? { key: 'v:' + t.profile_name, icon: '🎬', label: t.profile_name, sub: 'Video pendek' } : { key: 'video', icon: '🎬', label: 'Video pendek', sub: 'Tanpa profil akun' };
+  return { key: 'text', icon: '📝', label: 'Tugas teks & riset', sub: 'Tugas teks' };
+}
+
+function TaskGroups({ tasks, onOpen }: { tasks: TaskRow[]; onOpen: (id: string) => void }) {
+  const [filter, setFilter] = useState<'active' | 'all'>('active');
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const groups = new Map<string, Group>();
+  for (const t of tasks) {
+    const g = groupOf(t);
+    if (!groups.has(g.key)) groups.set(g.key, { ...g, tasks: [] });
+    groups.get(g.key)!.tasks.push(t);
+  }
+  const rank = (g: Group) => (g.tasks.some((t) => t.status === 'review') ? 0 : g.tasks.some((t) => ACTIVE.includes(t.status)) ? 1 : 2);
+  const list = [...groups.values()]
+    .map((g) => ({ ...g, tasks: g.tasks.sort((a, b) => (a.part_no ?? -1) - (b.part_no ?? -1) || b.updated_at.localeCompare(a.updated_at)) }))
+    .sort((a, b) => rank(a) - rank(b) || Math.max(...b.tasks.map((t) => Date.parse(t.updated_at))) - Math.max(...a.tasks.map((t) => Date.parse(t.updated_at))))
+    .filter((g) => filter === 'all' || rank(g) < 2);
+  const hidden = groups.size - list.length;
+  return (
+    <div className="lc-groups">
+      <div className="lc-row"><button type="button" className={'sm' + (filter === 'active' ? ' on' : '')} onClick={() => setFilter('active')}>Yang berjalan</button><button type="button" className={'sm' + (filter === 'all' ? ' on' : '')} onClick={() => setFilter('all')}>Semua kelompok</button>{filter === 'active' && hidden > 0 && <small className="lc-muted">{hidden} kelompok selesai disembunyikan</small>}</div>
+      {!list.length && <p className="lc-empty">Tidak ada pekerjaan yang sedang berjalan.</p>}
+      {list.map((g) => {
+        const review = g.tasks.filter((t) => t.status === 'review').length;
+        const working = g.tasks.filter((t) => ['queued', 'assigned', 'in_progress', 'changes_requested'].includes(t.status)).length;
+        const failed = g.tasks.filter((t) => t.status === 'failed').length;
+        const isOpen = open[g.key] ?? rank(g) < 2;
+        return (
+          <section key={g.key} className="lc-group" data-open={isOpen || undefined}>
+            <button type="button" className="lc-group-head" onClick={() => setOpen((o) => ({ ...o, [g.key]: !isOpen }))}>
+              <span className="lc-group-icon">{g.icon}</span>
+              <span className="lc-group-name"><b>{g.label}</b><small>{g.sub} · {g.tasks.length} task</small></span>
+              {review > 0 && <i className="lc-chip sm" data-s="review">🙋 {review}</i>}
+              {working > 0 && <i className="lc-chip sm" data-s="in_progress">⌨️ {working}</i>}
+              {failed > 0 && <i className="lc-chip sm" data-s="failed">⚠️ {failed}</i>}
+              <span className="lc-group-caret">{isOpen ? '▾' : '▸'}</span>
+            </button>
+            {isOpen && <div className="lc-group-body">{g.tasks.map((t) => <TaskCard key={t.id} t={t} onOpen={() => onOpen(t.id)} />)}</div>}
+          </section>
+        );
+      })}
+    </div>
   );
 }
 

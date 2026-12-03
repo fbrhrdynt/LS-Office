@@ -18,7 +18,7 @@ Buka https://office.febro.id → **⌘ Command Center** → login. Atau lewat **
 | Tab | Isi |
 |---|---|
 | **Keputusan** | semua yang menunggu kamu: pilih ide, setujui naskah, review video, setujui caption & jadwal, setujui rencana web, review preview |
-| **Pekerjaan** | `+ Perintah baru` (Video pendek / Website baru / Update website / Tugas teks), daftar task + progres + biaya |
+| **Pekerjaan** | task dikelompokkan per tema / seri / akun / proyek (folder bisa dibuka-tutup, default hanya yang berjalan); `+ Perintah baru` (Video pendek / Website baru / Update website / Tugas teks), daftar task + progres + biaya |
 | **Chat** | tampilan seperti WhatsApp: **👥 Grup Kantor** (semua karyawan ngobrol, diskusi & debat; kamu bisa ikut/menyuruh) + chat pribadi dengan Alex atau karyawan mana pun; minta pekerjaan → jawab "ya" → jadi task |
 | **Studio** | 📦 siap upload (video final + caption per platform, download lagi kapan saja), profil akun (topik, penonton, gaya, larangan), seri cerita (progres per part, jeda/lanjut, produksi part berikutnya), akun sosial, jadwal posting, proyek web |
 | **Pengaturan** | hubungkan Telegram, biaya AI harian (estimasi) |
@@ -40,7 +40,8 @@ nyata (naskah, storyboard, QA, keputusanmu) rekan setimnya berkomentar, memberi 
 makan siang, ngopi sore dan malam di mess ada obrolan santai. Di kantor 3D mereka benar-benar **berkumpul** (lounge /
 ruang rapat / pantry / mess) dengan balon kata sesuai chat-nya. Kepribadian per orang ada di `personality`. Obrolan
 tidak boleh mengarang progres atau angka. Yang sedang tidur tidak membalas. Batas: `SOCIAL_MAX_PER_DAY` (28) obrolan
-per hari, jeda `SOCIAL_GAP_MIN` (25 menit) — tiap obrolan = 1 panggilan gpt-5-mini (±$0,002).
+per hari, jeda `SOCIAL_GAP_MIN` (25 menit). **Obrolan otomatis hanya jalan saat kamu menekan ▶ Mulai obrolan** (default
+mati); dalam praktik ±$0,05–0,10 per hari saat menyala.
 
 **Kamera:** geser 1 jari / drag = pindah, **pinch / scroll = zoom ke titik**, 2 jari memutar / klik kanan / shift+drag =
 putar, ketuk dua kali = lihat semua. Klik nama karyawan = kamera terbang & **mengikuti** dia; bar bawah = lompat ke
@@ -101,7 +102,9 @@ Arvin rencana teknis ──▶ [KAMU setujui]
 Kamu tulis di Grup Kantor (web: Chat → 👥 Grup Kantor, Telegram: /grup <pesan>)
   ▶ 1–3 orang paling relevan menjawab sesuai karakter (yang disebut namanya wajib jawab, boleh beda pendapat)
   ▶ kalau kamu minta pekerjaan, Alex menawarkan task → jawab "ya" → task dibuat & masuk antrean
-Tim juga ngobrol sendiri (komentar hasil kerja, ide, debat, obrolan santai); Telegram `/grup on` meneruskan obrolan grup.
+Tim selalu membalas pesanmu. Obrolan otomatis antar karyawan (komentar hasil kerja, ide, debat, santai) hanya jalan
+setelah kamu tekan ▶ Mulai obrolan di Grup Kantor (atau Telegram /grup mulai) dan berhenti dengan ⏸ Stop (/grup stop).
+Default mati supaya tidak boros token. Telegram `/grup on` meneruskan obrolan grup.
 ```
 
 ### Profil akun
@@ -160,6 +163,7 @@ Aturan kerja: kembangkan di branch/worktree terpisah dan database dev (salinan d
 
 | Tanggal | Perubahan |
 |---|---|
+| 2026-12-03 | Grup Kantor: tombol **▶ Mulai / ⏸ Stop obrolan** (web & Telegram `/grup mulai|stop`), default mati; balasan untuk pesanmu tetap jalan. Sebelumnya obrolan otomatis jalan terus (±$0,44 dalam 7 hari). Tab Pekerjaan dikelompokkan: **tema** yang kamu isi ("Tema / kelompok" saat membuat task, bisa diubah di task; seri pindah bersama semua part-nya), lalu otomatis per seri cerita, profil akun, proyek web, dan tugas teks; folder yang selesai disembunyikan. |
 | 2026-12-02 | **Upload manual** selama akun sosial belum terhubung: saat posting disetujui, video final disimpan permanen (`media/approved/<tanggal>-<judul>.mp4`) dan bisa di-download lagi kapan saja; caption final per platform (caption + hashtag) tampil dengan tombol salin di task dan **Studio → 📦 Siap upload**; tombol **Sudah saya upload** (+ link opsional, bisa dibatalkan) menandai posting selesai; Telegram mengirim video + caption per platform siap salin. Perbaikan: tombol Download MP4 kini juga muncul untuk part cerita (sebelumnya hanya video pendek). Video yang sudah disetujui sebelumnya ikut disimpan. Migrasi `007_manual_upload`. |
 | 2026-11-28 | **Cek naskah sebelum produksi**: tahap baru Daren memeriksa naskah Felix dengan daftar cek (hook, fokus, klaim, pengulangan, gaya, penutup, ucapan, konsistensi); temuan wajib → Felix revisi otomatis 1×; lalu gate **Setujui naskah** (web & Telegram) sebelum gambar/suara/render. Bisa dimatikan per task ("Aku cek naskahnya dulu"), tapi naskah yang tidak lolos tetap menunggu. **Profil akun** (Studio): topik, penonton, gaya, larangan per akun ikut ke semua tahap kreatif + daftar ide lama agar tidak berulang. Migrasi `006_profiles_script_check`. Perbaikan: naskah yang panjangnya meleset kini diberi koreksi konkret ("tambah ±N kata") dan 2 putaran perbaikan otomatis (sebelumnya 1, sehingga task bisa gagal setelah revisi). |
 | 2026-11-27 | Chat bergaya WhatsApp/Telegram: daftar chat (Grup Kantor di atas, pesan terakhir, jam, tanda belum dibaca), percakapan dengan header status (online / di mess / sedang tidur / sedang sholat / *sedang mengetik…*), gelembung berekor, nama pengirim berwarna di grup, pemisah tanggal, centang ✓/✓✓ (biru = sudah dibalas), Enter untuk kirim. Perbaikan: balasan grup sempat gagal karena batas token model; sekarang token lebih longgar + dicoba ulang sekali, kalau tetap gagal Alex memberi tahu di grup. |

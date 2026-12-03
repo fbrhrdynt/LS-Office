@@ -9,7 +9,7 @@ const TYPES = [
   { v: 'text', label: '📝 Tugas teks / riset', hint: 'Satu karyawan mengerjakan, hasilnya kamu review.' },
 ] as const;
 
-export default function NewTask({ employees, projects, onCreated }: { employees: Employee[]; projects: Project[]; onCreated: (id: string) => void }) {
+export default function NewTask({ employees, projects, groups = [], onCreated }: { employees: Employee[]; projects: Project[]; groups?: string[]; onCreated: (id: string) => void }) {
   const [type, setType] = useState<string>('animated_video');
   const [title, setTitle] = useState('');
   const [instruction, setInstruction] = useState('');
@@ -20,6 +20,7 @@ export default function NewTask({ employees, projects, onCreated }: { employees:
   const [platforms, setPlatforms] = useState<string[]>(['tiktok', 'instagram']);
   const [affProduct, setAffProduct] = useState('');
   const [affLink, setAffLink] = useState('');
+  const [group, setGroup] = useState('');
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [profileId, setProfileId] = useState('');
   const [scriptReview, setScriptReview] = useState(true);
@@ -31,7 +32,7 @@ export default function NewTask({ employees, projects, onCreated }: { employees:
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setError('');
     try {
-      const r = await api<{ task: { id: string } }>('/tasks', { json: { taskType: type, title: title.trim() || instruction.trim().split(/[.\n]/)[0]!.slice(0, 120), instruction, assigneeId: assignee, priority, projectId: projectId || undefined, platforms: ['animated_video', 'story_series'].includes(type) ? platforms : undefined, durationMin: ['animated_video', 'story_series'].includes(type) ? durationMin : undefined, affiliate: ['animated_video', 'story_series'].includes(type) && (affProduct || affLink) ? { product: affProduct, link: affLink } : undefined, profileId: ['animated_video', 'story_series'].includes(type) && profileId ? profileId : undefined, scriptReview: ['animated_video', 'story_series'].includes(type) ? scriptReview : undefined } });
+      const r = await api<{ task: { id: string } }>('/tasks', { json: { taskType: type, title: title.trim() || instruction.trim().split(/[.\n]/)[0]!.slice(0, 120), instruction, assigneeId: assignee, priority, projectId: projectId || undefined, platforms: ['animated_video', 'story_series'].includes(type) ? platforms : undefined, durationMin: ['animated_video', 'story_series'].includes(type) ? durationMin : undefined, affiliate: ['animated_video', 'story_series'].includes(type) && (affProduct || affLink) ? { product: affProduct, link: affLink } : undefined, profileId: ['animated_video', 'story_series'].includes(type) && profileId ? profileId : undefined, scriptReview: ['animated_video', 'story_series'].includes(type) ? scriptReview : undefined, group: group.trim() || undefined } });
       setTitle(''); setInstruction(''); setAffProduct(''); setAffLink('');
       onCreated(r.task.id);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
@@ -43,6 +44,7 @@ export default function NewTask({ employees, projects, onCreated }: { employees:
       <p className="lc-muted">{t.hint}</p>
       {type === 'text' && <label className="lc-field">Kerjakan oleh<select value={assignee} onChange={(e) => setAssignee(e.target.value)}>{employees.filter((x) => x.id !== 'alex').map((x) => <option key={x.id} value={x.id}>{x.name} · {x.role}</option>)}</select></label>}
       {type === 'web_update' && <label className="lc-field">Proyek<select required value={projectId} onChange={(e) => setProjectId(e.target.value)}><option value="">Pilih proyek…</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>{!projects.length && <small>Belum ada proyek. Daftarkan dulu di tab Studio → Proyek web.</small>}</label>}
+      <label className="lc-field">Tema / kelompok (opsional)<input list="lc-groups" maxLength={60} value={group} onChange={(e) => setGroup(e.target.value)} placeholder="mis. Horor, Fakta sains, Drama keluarga" /><datalist id="lc-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist><small>Task dengan tema sama dikumpulkan jadi satu di tab Pekerjaan. Kosongkan = otomatis (per seri, akun, atau proyek). Part cerita ikut tema seri-nya.</small></label>
       <label className="lc-field">Judul (opsional)<input maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={type === 'animated_video' ? 'mis. Fakta unik las bawah air' : 'mis. Landing page katalog'} /></label>
       <label className="lc-field">{type === 'animated_video' ? 'Mau video seperti apa?' : type === 'story_series' ? 'Cerita seperti apa?' : 'Instruksi'}<textarea required rows={4} maxLength={12000} value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder={type === 'story_series' ? 'Contoh: drama keluarga sehari-hari, anak sulung yang jadi tulang punggung keluarga, 6 part, tiap part ada layar chat WA/saldo, ending bikin penasaran.' : type === 'animated_video' ? 'Contoh: video edukasi ala akun knowledge di TikTok, topik teknik/sains yang bikin penasaran, gaya animasi 3D, caption tebal per kata.' : 'Tuliskan yang kamu mau…'} /></label>
       {['animated_video', 'story_series'].includes(type) && <>

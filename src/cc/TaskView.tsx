@@ -36,6 +36,7 @@ export default function TaskView({ id, onClose, onChanged }: { id: string; onClo
       </div>
       <h3>{task.title}</h3>
       <p className="lc-muted">{TYPE_LABEL[task.task_type]} · {task.assignee_name} · dibuat {fmtTime(task.created_at)} · biaya {usd(d.cost)}{task.revision_count ? ' · revisi ke-' + task.revision_count : ''}{d.project ? ' · proyek ' + d.project.name : ''}</p>
+      <GroupEdit id={id} value={task.meta?.group || ''} onSaved={() => { void load(); onChanged(); }} />
       <details className="lc-brief"><summary>Brief</summary><p>{task.instruction}</p>{task.meta?.affiliate && <p><b>Affiliate:</b> {task.meta.affiliate.product} {task.meta.affiliate.link}</p>}</details>
       {flash && <p className="lc-ok">{flash}</p>}
       {error && <p className="lc-error">{error}</p>}
@@ -183,3 +184,18 @@ function Revise({ gate, busy, onSend, onReject }: { gate: string; busy: boolean;
   );
 }
 
+
+/** The theme this task is filed under in the Work tab; empty = automatic (series, account, project). */
+function GroupEdit({ id, value, onSaved }: { id: string; value: string; onSaved: () => void }) {
+  const [edit, setEdit] = useState(false);
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  const save = async () => { await api('/tasks/' + id + '/group', { json: { group: v } }); setEdit(false); onSaved(); };
+  if (!edit) return <p className="lc-muted">🏷️ Kelompok: <b>{value || 'otomatis'}</b> <button className="sm" onClick={() => setEdit(true)}>Ubah</button></p>;
+  return (
+    <div className="lc-row">
+      <input autoFocus maxLength={60} value={v} onChange={(e) => setV(e.target.value)} placeholder="Tema, mis. Horor (kosong = otomatis)" onKeyDown={(e) => { if (e.key === 'Enter') void save(); }} />
+      <button className="lc-primary sm" onClick={() => void save()}>Simpan</button><button className="sm" onClick={() => { setV(value); setEdit(false); }}>Batal</button>
+    </div>
+  );
+}

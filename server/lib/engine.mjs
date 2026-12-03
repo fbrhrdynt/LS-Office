@@ -41,6 +41,7 @@ export async function createTask(pool, input) {
   if (input.source) meta.source = String(input.source).slice(0, 20);
   if ([1, 2, 3].includes(Number(input.durationMin))) meta.durationMin = Number(input.durationMin);
   if (input.scriptReview === false) meta.scriptReview = false;
+  if (String(input.group || '').trim()) meta.group = String(input.group).trim().slice(0, 60);
   return tx(pool, async (c) => {
     if (['animated_video', 'story_series'].includes(taskType)) {
       // The chosen account profile, else the default one; it follows the task (and a series' parts) for good.
